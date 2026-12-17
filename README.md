@@ -159,11 +159,5 @@ apiforge/
 └── docs/               architecture diagram
 ```
 
-## Known limits and possible improvements
-- **No authentication.** JWT on the Gateway is the natural next step (the Gateway is already the single entry point).
-- **Live results are held in memory** by Workspace (history kept 30 minutes after a run, so late or reconnecting clients still see everything). Workspace therefore runs as a single instance, and a run interrupted by a Workspace restart stays `RUNNING`. Reading past results back through the API is not implemented: they are stored in the Runner database but only streamed live.
-- **Runs execute requests sequentially**; there is no parallel mode and no cancel button.
-- **Runner keeps a bounded body preview** (2000 characters, 1 MB read limit), not full responses.
-- **SSRF residual risk**: the host name is resolved by the guard and again by the HTTP client, so DNS rebinding is theoretically possible; pinning the resolved address would close it.
-- **Report resubmission** has no maximum number of attempts; `REJECTED` reports are never retried.
+ `REJECTED` reports are never retried.
 - Possible extensions from the specification's bonus list: JWT, Testcontainers, GitHub Actions, event-based messaging, distributed tracing, contract tests, Kubernetes.
