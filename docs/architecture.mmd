@@ -1,0 +1,25 @@
+flowchart LR
+    U([Browser])
+    subgraph edge [Edge]
+        F["frontend-service<br/>React + Nginx<br/>:3000"]
+        G["api-gateway<br/>Spring Cloud Gateway<br/>:8080"]
+    end
+    subgraph core [Business microservices]
+        W["workspace-service<br/>REST + SSE<br/>:8081"]
+        R["runner-service<br/>gRPC :9090 / HTTP :8082"]
+        P["report-service<br/>SOAP :8083"]
+    end
+    DW[("workspace-db<br/>PostgreSQL")]
+    DR[("runner-db<br/>PostgreSQL")]
+    DP[("report-db<br/>PostgreSQL")]
+    S["sandbox<br/>demo target API<br/>:8084"]
+
+    U -- "static files" --> F
+    U -- "REST + SSE" --> G
+    G -- "REST + SSE" --> W
+    W -- "gRPC<br/>unary + server streaming" --> R
+    W -- "SOAP<br/>Retry + CircuitBreaker + PENDING fallback" --> P
+    W --- DW
+    R --- DR
+    P --- DP
+    R -- "HTTP/REST + SOAP<br/>SSRF-guarded" --> S

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://apiforge.com/report"
+           targetNamespace="http://apiforge.com/report"
+           elementFormDefault="qualified">
+
+  <xs:simpleType name="ReportStatus">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="COMPLETED"/>
+      <xs:enumeration value="PARTIAL"/>
+      <xs:enumeration value="FAILED"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="Report">
+    <xs:sequence>
+      <xs:element name="executionId" type="xs:string"/>
+      <xs:element name="campaignName" type="xs:string"/>
+      <xs:element name="totalRequests" type="xs:int"/>
+      <xs:element name="successCount" type="xs:int"/>
+      <xs:element name="failureCount" type="xs:int"/>
+      <xs:element name="totalDurationMs" type="xs:long"/>
+      <xs:element name="status" type="tns:ReportStatus"/>
+      <xs:element name="archivedAt" type="xs:dateTime" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- SubmitReport -->
+  <xs:element name="SubmitReportRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="report" type="tns:Report"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="SubmitReportResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="executionId" type="xs:string"/>
+        <xs:element name="archived" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- GetReport -->
+  <xs:element name="GetReportRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="executionId" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetReportResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="report" type="tns:Report"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- ListReports (optional) -->
+  <xs:element name="ListReportsRequest">
+    <xs:complexType/>
+  </xs:element>
+  <xs:element name="ListReportsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="report" type="tns:Report" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

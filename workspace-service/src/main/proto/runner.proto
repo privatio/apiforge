@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package runner.v1;
+
+option java_multiple_files = true;
+option java_package = "com.apiforge.runner.grpc";
+option java_outer_classname = "RunnerProto";
+
+// Runner Service: execute HTTP/REST and SOAP requests against target APIs.
+service RunnerService {
+  // Unary: run a single request and return its result.
+  rpc RunRequest(RunRequestMessage) returns (RunResult);
+
+  // Server streaming: run every request of a collection, streaming each result.
+  rpc RunCollection(RunCollectionMessage) returns (stream RunResult);
+}
+
+enum RequestKind {
+  REQUEST_KIND_UNSPECIFIED = 0;
+  REST = 1;
+  SOAP = 2;
+}
+
+message Header {
+  string name = 1;
+  string value = 2;
+}
+
+// A fully resolved request (environment variables already substituted by Workspace).
+message RequestSpec {
+  string request_id = 1;
+  string name = 2;
+  RequestKind kind = 3;
+  string method = 4;          // GET, POST, PUT, DELETE, ...
+  string url = 5;
+  repeated Header headers = 6;
+  string body = 7;
+  string soap_action = 8;     // only for SOAP
+  int32 timeout_ms = 9;       // per-request timeout, 0 = server default
+}
+
+message RunRequestMessage {
+  string execution_id = 1;
+  RequestSpec request = 2;
+}
+
+message RunCollectionMessage {
+  string execution_id = 1;
+  string collection_id = 2;
+  repeated RequestSpec requests = 3;
+}
+
+enum ResultStatus {
+  RESULT_STATUS_UNSPECIFIED = 0;
+  SUCCESS = 1;       // got an HTTP response (any status code)
+  FAILED = 2;        // connection error
+  TIMEOUT = 3;       // timeout exceeded
+  BLOCKED = 4;       // blocked by SSRF protection
+}
+
+message RunResult {
+  string execution_id = 1;
+  string request_id = 2;
+  string request_name = 3;
+  ResultStatus status = 4;
+  int32 http_status = 5;
+  int64 duration_ms = 6;
+  int64 response_size_bytes = 7;
+  repeated Header response_headers = 8;
+  string response_body_preview = 9;  // truncated
+  string error_message = 10;
+  int32 index = 11;                  // position in collection (0-based)
+  int32 total = 12;                  // total requests in collection
+  bool last = 13;                    // true for the final streamed result
+}
+
+// Evolution policy: this contract is versioned by its package (runner.v1).
+// Never reuse the number or name of a removed field: declare it instead, e.g.
+//   reserved 14;
+//   reserved "old_field_name";
+// Breaking changes go into a new package (runner.v2).

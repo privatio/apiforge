@@ -1,0 +1,193 @@
+# APIForge: full stack with   docker compose up --build
+# Prerequisite: cp .env.example .env
+
+name: apiforge
+
+x-java-healthcheck: &java-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 40s
+
+networks:
+  apiforge-net:
+    driver: bridge
+
+volumes:
+  workspace-db-data:
+  runner-db-data:
+  report-db-data:
+
+services:
+  # ------------------------------------------------------------------ databases
+  # One independent PostgreSQL per business microservice, not published on the host.
+  workspace-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${WORKSPACE_DB_NAME:?copy .env.example to .env}
+      POSTGRES_USER: ${WORKSPACE_DB_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${WORKSPACE_DB_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - workspace-db-data:/var/lib/postgresql/data
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  runner-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${RUNNER_DB_NAME:?copy .env.example to .env}
+      POSTGRES_USER: ${RUNNER_DB_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${RUNNER_DB_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - runner-db-data:/var/lib/postgresql/data
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  report-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${REPORT_DB_NAME:?copy .env.example to .env}
+      POSTGRES_USER: ${REPORT_DB_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${REPORT_DB_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - report-db-data:/var/lib/postgresql/data
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ------------------------------------------------------------------ business microservices
+  report-service:
+    build: ./report-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8083
+      DB_URL: jdbc:postgresql://report-db:5432/${REPORT_DB_NAME}
+      DB_USER: ${REPORT_DB_USER}
+      DB_PASSWORD: ${REPORT_DB_PASSWORD}
+    ports:
+      - "8083:8083"
+    depends_on:
+      report-db:
+        condition: service_healthy
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      <<: *java-healthcheck
+
+  runner-service:
+    build: ./runner-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      GRPC_PORT: 9090
+      DB_URL: jdbc:postgresql://runner-db:5432/${RUNNER_DB_NAME}
+      DB_USER: ${RUNNER_DB_USER}
+      DB_PASSWORD: ${RUNNER_DB_PASSWORD}
+      RUNNER_HTTP_TIMEOUT_MS: ${RUNNER_HTTP_TIMEOUT_MS:-10000}
+      RUNNER_ALLOWED_HOSTS: ${RUNNER_ALLOWED_HOSTS:-sandbox}
+    ports:
+      - "8082:8082"   # HTTP / Actuator
+      - "9090:9090"   # gRPC (grpcurl)
+    depends_on:
+      runner-db:
+        condition: service_healthy
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      <<: *java-healthcheck
+
+  workspace-service:
+    build: ./workspace-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://workspace-db:5432/${WORKSPACE_DB_NAME}
+      DB_USER: ${WORKSPACE_DB_USER}
+      DB_PASSWORD: ${WORKSPACE_DB_PASSWORD}
+      RUNNER_GRPC_HOST: runner-service
+      RUNNER_GRPC_PORT: 9090
+      GRPC_DEADLINE_MS: ${GRPC_DEADLINE_MS:-30000}
+      REPORT_SERVICE_URL: http://report-service:8083/ws
+      SOAP_CONNECT_TIMEOUT_MS: ${SOAP_CONNECT_TIMEOUT_MS:-2000}
+      SOAP_TIMEOUT_MS: ${SOAP_TIMEOUT_MS:-5000}
+      REPORT_RETRY_INTERVAL_MS: ${REPORT_RETRY_INTERVAL_MS:-10000}
+    ports:
+      - "8081:8081"
+    # Start order on first boot only: once running, Workspace keeps working
+    # (and keeps reports PENDING) if Runner or Report Service go down.
+    depends_on:
+      workspace-db:
+        condition: service_healthy
+      runner-service:
+        condition: service_healthy
+      report-service:
+        condition: service_healthy
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      <<: *java-healthcheck
+
+  # ------------------------------------------------------------------ edge
+  api-gateway:
+    build: ./api-gateway
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      WORKSPACE_SERVICE_URL: http://workspace-service:8081
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    ports:
+      - "8080:8080"
+    depends_on:
+      workspace-service:
+        condition: service_healthy
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      <<: *java-healthcheck
+
+  frontend-service:
+    build:
+      context: ./frontend-service
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ------------------------------------------------------------------ demo target
+  # Dedicated target API so the demo needs no Internet access. Its name ("sandbox")
+  # is the one allowed by the Runner's SSRF protection (RUNNER_ALLOWED_HOSTS).
+  sandbox:
+    build: ./sandbox
+    restart: unless-stopped
+    ports:
+      - "8084:8084"   # handy for curl; the Runner reaches it as http://sandbox:8084
+    networks: [apiforge-net]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8084/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

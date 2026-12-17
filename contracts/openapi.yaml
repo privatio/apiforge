@@ -1,0 +1,527 @@
+openapi: 3.0.3
+info:
+  title: APIForge - Workspace Service
+  version: v1
+  description: |
+    REST API of the Workspace Service, reached through the API Gateway (http://localhost:8080).
+    Collections, saved requests, environments, runs and reports.
+
+    This file is the reference contract. The running service also publishes its own generated
+    version (Springdoc) at `/v3/api-docs`, with a UI at `/swagger-ui.html`.
+
+    Errors always use the `ApiError` body.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+tags:
+  - name: Collections
+  - name: Requests
+  - name: Environments
+  - name: Runs
+  - name: Reports
+
+paths:
+  /api/v1/collections:
+    get:
+      tags: [Collections]
+      summary: List collections
+      operationId: listCollections
+      responses:
+        '200':
+          description: Collections, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CollectionView' }
+    post:
+      tags: [Collections]
+      summary: Create a collection
+      operationId: createCollection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionInput' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { schema: { type: string }, description: URL of the new collection }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/collections/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Collections]
+      summary: Get a collection
+      operationId: getCollection
+      responses:
+        '200':
+          description: The collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Collections]
+      summary: Update a collection
+      operationId: updateCollection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Collections]
+      summary: Delete a collection and its requests
+      operationId: deleteCollection
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{id}/requests:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Requests]
+      summary: List the requests of a collection, in execution order
+      operationId: listRequests
+      responses:
+        '200':
+          description: Saved requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RequestView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Requests]
+      summary: Add a request to a collection
+      operationId: addRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestInput' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{id}/requests/{rid}:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+      - $ref: '#/components/parameters/RequestId'
+    put:
+      tags: [Requests]
+      summary: Update a request
+      operationId: updateRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Requests]
+      summary: Delete a request
+      operationId: deleteRequest
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/environments:
+    get:
+      tags: [Environments]
+      summary: List environments
+      operationId: listEnvironments
+      responses:
+        '200':
+          description: Environments, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/EnvironmentView' }
+    post:
+      tags: [Environments]
+      summary: Create an environment
+      description: |
+        Variables are referenced as `{{name}}` in the URL, headers, body and SOAPAction of saved requests.
+        Variable names accept letters, digits, `_`, `.` and `-`.
+      operationId: createEnvironment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvironmentInput' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvironmentView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/collections/{id}/runs:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    post:
+      tags: [Runs]
+      summary: Run a whole collection
+      description: |
+        Starts the execution in the background (gRPC server streaming towards the Runner Service)
+        and answers immediately. Follow the results with `GET /api/v1/runs/{runId}/events`.
+        Returns 400 when the collection is empty or a `{{variable}}` has no value in the chosen environment.
+      operationId: runCollection
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunInput' }
+      responses:
+        '202':
+          description: Accepted
+          headers:
+            Location: { schema: { type: string }, description: URL of the run }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{id}/requests/{rid}/runs:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Runs]
+      summary: Run a single saved request
+      description: Same flow as running a collection, with one request (gRPC unary call).
+      operationId: runRequest
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunInput' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      tags: [Runs]
+      summary: State of an execution
+      operationId: getRun
+      responses:
+        '200':
+          description: Current state, with counters and the status of the report submission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunStatusView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/runs/{runId}/events:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      tags: [Runs]
+      summary: Results as Server-Sent Events
+      description: |
+        Each event has a name and a JSON `data` payload. The full history of a run is replayed to
+        clients that connect late, so no result is missed.
+
+        | Event | Payload | Meaning |
+        |---|---|---|
+        | `result` | `RunResultEvent` | One request has been executed |
+        | `failure` | `{ "message": string }` | The run could not complete (e.g. Runner unavailable) |
+        | `completed` | `RunStatusView` | All results are in; the run is `COMPLETED` or `FAILED` |
+        | `report` | `ReportView` | The report was prepared; `submissionStatus` is `SUBMITTED` or `PENDING` |
+
+        The stream ends after the `report` event.
+      operationId: runEvents
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: |
+                  event: result
+                  data: {"requestId":"...","requestName":"Health","status":"SUCCESS","httpStatus":200,"durationMs":14,"index":0,"total":2,"last":false}
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/reports:
+    get:
+      tags: [Reports]
+      summary: List reports with their submission status
+      operationId: listReports
+      responses:
+        '200':
+          description: Reports, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ReportView' }
+
+  /api/v1/reports/{executionId}:
+    parameters:
+      - name: executionId
+        in: path
+        required: true
+        description: The run id
+        schema: { type: string }
+    get:
+      tags: [Reports]
+      summary: Get a report by execution id
+      description: |
+        A `SUBMITTED` report is read from the Report Service (SOAP GetReport). A report that is still
+        `PENDING` exists only in the Workspace database and is returned from there.
+      operationId: getReport
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: The Report Service is unavailable (the report is archived there but cannot be read now)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+
+components:
+  parameters:
+    CollectionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestId:
+      name: rid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Invalid input (validation, malformed JSON, invalid UUID, unresolved variables, empty collection)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: A resource with the same name already exists
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        timestamp: { type: string, format: date-time }
+        status: { type: integer, example: 404 }
+        error: { type: string, example: Not Found }
+        message: { type: string, example: 'Collection not found: 3f2b...' }
+        path: { type: string }
+        details:
+          type: array
+          description: Field-level validation messages
+          items: { type: string }
+
+    CollectionInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        description: { type: string, maxLength: 2000 }
+    CollectionView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    RequestInput:
+      type: object
+      required: [name, type, url]
+      properties:
+        name: { type: string, maxLength: 255 }
+        type: { type: string, enum: [REST, SOAP] }
+        method:
+          type: string
+          description: Defaults to GET (REST) or POST (SOAP)
+          enum: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+        url:
+          type: string
+          maxLength: 2000
+          description: Must start with http://, https:// or a {{variable}}
+          example: '{{baseUrl}}/api/users'
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        body: { type: string, maxLength: 1000000 }
+        soapAction: { type: string, maxLength: 500 }
+        timeoutMs:
+          type: integer
+          minimum: 0
+          maximum: 60000
+          description: Per-request timeout used by the Runner (0 or absent = default)
+    RequestView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        collectionId: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [REST, SOAP] }
+        method: { type: string }
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        body: { type: string, nullable: true }
+        soapAction: { type: string, nullable: true }
+        timeoutMs: { type: integer, nullable: true }
+        position: { type: integer, description: 1-based execution order }
+
+    EnvironmentInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        variables:
+          type: object
+          additionalProperties: { type: string }
+          example: { baseUrl: 'http://sandbox:8084' }
+    EnvironmentView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        variables:
+          type: object
+          additionalProperties: { type: string }
+
+    RunInput:
+      type: object
+      properties:
+        environmentId:
+          type: string
+          format: uuid
+          description: Environment whose variables replace the {{placeholders}}
+    RunCreated:
+      type: object
+      properties:
+        runId: { type: string, format: uuid }
+        status: { type: string, example: RUNNING }
+        total: { type: integer, description: Number of requests planned }
+        eventsUrl: { type: string, example: /api/v1/runs/3f2b.../events }
+    RunStatusView:
+      type: object
+      properties:
+        runId: { type: string, format: uuid }
+        collectionId: { type: string, format: uuid }
+        campaignName: { type: string }
+        status: { type: string, enum: [RUNNING, COMPLETED, FAILED] }
+        total: { type: integer }
+        completed: { type: integer }
+        successCount: { type: integer, description: Requests with an HTTP status below 400 }
+        failureCount: { type: integer, description: 'HTTP 4xx/5xx, timeouts, connection errors and blocked destinations' }
+        totalDurationMs: { type: integer, format: int64 }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+        error: { type: string, nullable: true }
+        reportStatus:
+          type: string
+          nullable: true
+          enum: [PENDING, SUBMITTED, REJECTED]
+          description: Submission status of the report (null while the run is in progress)
+    RunResultEvent:
+      type: object
+      description: Payload of the `result` SSE event
+      properties:
+        requestId: { type: string }
+        requestName: { type: string }
+        status:
+          type: string
+          enum: [SUCCESS, FAILED, TIMEOUT, BLOCKED]
+          description: SUCCESS means an HTTP response was received, whatever its status code
+        httpStatus: { type: integer }
+        durationMs: { type: integer, format: int64 }
+        responseSizeBytes: { type: integer, format: int64 }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        bodyPreview: { type: string }
+        errorMessage: { type: string, nullable: true }
+        index: { type: integer }
+        total: { type: integer }
+        last: { type: boolean }
+
+    ReportView:
+      type: object
+      properties:
+        executionId: { type: string }
+        campaignName: { type: string }
+        totalRequests: { type: integer }
+        successCount: { type: integer }
+        failureCount: { type: integer }
+        totalDurationMs: { type: integer, format: int64 }
+        reportStatus: { type: string, enum: [COMPLETED, PARTIAL, FAILED] }
+        submissionStatus: { type: string, enum: [PENDING, SUBMITTED, REJECTED] }
+        attempts: { type: integer, description: Number of submission attempts so far }
+        lastError: { type: string, nullable: true }
+        archivedAt: { type: string, format: date-time, nullable: true }

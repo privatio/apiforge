@@ -1,0 +1,65 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: workspace-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/workspace}
+    username: ${DB_USER:workspace}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+workspace:
+  runner:
+    host: ${RUNNER_GRPC_HOST:localhost}
+    port: ${RUNNER_GRPC_PORT:9090}
+    deadline-ms: ${GRPC_DEADLINE_MS:30000}       # explicit gRPC deadline (client side)
+  report:
+    url: ${REPORT_SERVICE_URL:http://localhost:8083/ws}
+    connect-timeout-ms: ${SOAP_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${SOAP_TIMEOUT_MS:5000}      # explicit SOAP timeout
+    retry-interval-ms: ${REPORT_RETRY_INTERVAL_MS:15000}  # periodic retry of PENDING reports
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      reportSoap:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 1
+        automatic-transition-from-open-to-half-open-enabled: true
+        ignore-exceptions:
+          - com.apiforge.workspace.report.ReportRejectedException
+  retry:
+    instances:
+      reportSoap:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        ignore-exceptions:
+          - com.apiforge.workspace.report.ReportRejectedException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

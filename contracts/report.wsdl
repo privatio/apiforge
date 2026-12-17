@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reference copy of the Report Service WSDL (contract-first: it is derived from report.xsd).
+  The running service generates its own copy at http://localhost:8083/ws/reports.wsdl
+  (Spring-WS DefaultWsdl11Definition); that live version is the one to use for tooling.
+
+  SOAP Faults (custom fault codes in the http://apiforge.com/report namespace):
+    ExecutionNotFound     GetReport: no report for this execution id
+    InvalidReportPayload  SubmitReport: invalid data (missing fields, negative counts,
+                          successCount + failureCount != totalRequests)
+    DuplicateReport       SubmitReport: a report is already archived for this execution id
+-->
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+                  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+                  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                  xmlns:tns="http://apiforge.com/report"
+                  targetNamespace="http://apiforge.com/report">
+
+  <wsdl:types>
+    <xs:schema targetNamespace="http://apiforge.com/report" elementFormDefault="qualified">
+
+      <xs:simpleType name="ReportStatus">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="COMPLETED"/>
+          <xs:enumeration value="PARTIAL"/>
+          <xs:enumeration value="FAILED"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:complexType name="Report">
+        <xs:sequence>
+          <xs:element name="executionId" type="xs:string"/>
+          <xs:element name="campaignName" type="xs:string"/>
+          <xs:element name="totalRequests" type="xs:int"/>
+          <xs:element name="successCount" type="xs:int"/>
+          <xs:element name="failureCount" type="xs:int"/>
+          <xs:element name="totalDurationMs" type="xs:long"/>
+          <xs:element name="status" type="tns:ReportStatus"/>
+          <xs:element name="archivedAt" type="xs:dateTime" minOccurs="0"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:element name="SubmitReportRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="report" type="tns:Report"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="SubmitReportResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="executionId" type="xs:string"/>
+            <xs:element name="archived" type="xs:boolean"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="GetReportRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="executionId" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="GetReportResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="report" type="tns:Report"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="ListReportsRequest">
+        <xs:complexType/>
+      </xs:element>
+      <xs:element name="ListReportsResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="report" type="tns:Report" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+  </wsdl:types>
+
+  <wsdl:message name="SubmitReportRequest">
+    <wsdl:part element="tns:SubmitReportRequest" name="SubmitReportRequest"/>
+  </wsdl:message>
+  <wsdl:message name="SubmitReportResponse">
+    <wsdl:part element="tns:SubmitReportResponse" name="SubmitReportResponse"/>
+  </wsdl:message>
+  <wsdl:message name="GetReportRequest">
+    <wsdl:part element="tns:GetReportRequest" name="GetReportRequest"/>
+  </wsdl:message>
+  <wsdl:message name="GetReportResponse">
+    <wsdl:part element="tns:GetReportResponse" name="GetReportResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ListReportsRequest">
+    <wsdl:part element="tns:ListReportsRequest" name="ListReportsRequest"/>
+  </wsdl:message>
+  <wsdl:message name="ListReportsResponse">
+    <wsdl:part element="tns:ListReportsResponse" name="ListReportsResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="ReportsPort">
+    <wsdl:operation name="SubmitReport">
+      <wsdl:input message="tns:SubmitReportRequest" name="SubmitReportRequest"/>
+      <wsdl:output message="tns:SubmitReportResponse" name="SubmitReportResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetReport">
+      <wsdl:input message="tns:GetReportRequest" name="GetReportRequest"/>
+      <wsdl:output message="tns:GetReportResponse" name="GetReportResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListReports">
+      <wsdl:input message="tns:ListReportsRequest" name="ListReportsRequest"/>
+      <wsdl:output message="tns:ListReportsResponse" name="ListReportsResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="ReportsPortSoap11" type="tns:ReportsPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="SubmitReport">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="SubmitReportRequest"><soap:body use="literal"/></wsdl:input>
+      <wsdl:output name="SubmitReportResponse"><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetReport">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="GetReportRequest"><soap:body use="literal"/></wsdl:input>
+      <wsdl:output name="GetReportResponse"><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListReports">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="ListReportsRequest"><soap:body use="literal"/></wsdl:input>
+      <wsdl:output name="ListReportsResponse"><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="ReportsPortService">
+    <wsdl:port binding="tns:ReportsPortSoap11" name="ReportsPortSoap11">
+      <soap:address location="http://localhost:8083/ws"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

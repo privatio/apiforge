@@ -1,0 +1,38 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: runner-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/runner}
+    username: ${DB_USER:runner}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+runner:
+  grpc:
+    port: ${GRPC_PORT:9090}
+  http:
+    timeout-ms: ${RUNNER_HTTP_TIMEOUT_MS:10000}   # default timeout for target calls
+    max-timeout-ms: 60000                          # upper bound for a per-request timeout
+    max-body-bytes: 1048576                        # response bytes read at most
+    preview-chars: 2000                            # body preview kept in the result
+  max-requests-per-collection: 500
+  # Hosts allowed even if they resolve to private/local addresses (e.g. "sandbox")
+  allowed-hosts: ${RUNNER_ALLOWED_HOSTS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
